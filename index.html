@@ -88,6 +88,8 @@ body:not(.dm) .tok.gm{display:none}
 #vw.on{background:var(--b);color:#000}
 .lx{float:right;padding:0 6px;font-size:11px;background:none;border:0;color:#a1a1aa}.lx:hover{color:#ef4444;background:none}
 #vis{z-index:4}
+.au{position:absolute;border-radius:50%;border:.12em solid;pointer-events:none;z-index:-1;box-sizing:border-box}
+.ar{display:flex;gap:4px;align-items:center}.ar input[type=number]{flex:1;min-width:0}.ar input[type=color]{width:34px;height:28px;padding:0}
 </style>
 </head>
 <body oncontextmenu="return false">
@@ -140,7 +142,7 @@ body:not(.dm) .tok.gm{display:none}
   <div id="ob" hidden>
     <span id="o-ruler" hidden><select id="rshape"><option value="line">Линия</option><option value="sphere">Сфера</option><option value="cone">Конус</option></select><input id="rcol" type="color" value="#bfa15f" aria-label="Цвет"><input id="rangle" type="number" value="60" style="width:60px" title="Угол конуса °"><label class="chk"><input type="checkbox" id="rsnap"> к сетке</label></span>
     <span id="o-fog" hidden><select id="fogact"><option value="f">Накрыть</option><option value="c">Открыть</option></select><button onclick="fogOp('undo')">↶</button><button onclick="fogOp('fill')">Закрыть всё</button><button onclick="fogOp('clear')">Открыть всё</button></span>
-    <span id="o-wall" hidden><select id="wmode"><option value="w">Стена</option><option value="d">Тьма</option><option value="m">Магическая тьма</option><option value="x">Стереть</option></select><button onclick="wallUndo()">↶</button><label class="chk"><input type="checkbox" id="wsnap"> к сетке</label><small>Стена — линия, тьма — прямоугольник. Shift — привязка на лету.</small></span>
+    <span id="o-wall" hidden><select id="wmode"><option value="w">Стена</option><option value="o">Дверь</option><option value="d">Тьма</option><option value="m">Магическая тьма</option><option value="x">Стереть</option></select><button onclick="wallUndo()">↶</button><label class="chk"><input type="checkbox" id="wsnap"> к сетке</label><small>Дверь открывается кликом в режиме «Выбор». Shift — привязка.</small></span>
     <span id="o-bg" hidden>Тяните фон мышью, за синий уголок — размер (Alt — без сохранения пропорций) <button onclick="bgFit()">Растянуть на поле</button></span>
   </div>
   <aside id="R">
@@ -301,7 +303,7 @@ function rmTok(id,b){const t=S.toks[id];if(t&&(t.layer==='gm')!==(b==='gm'))retu
   delete S.toks[id];if(S.els[id]){S.els[id].remove();delete S.els[id]}if(sel===id){sel=null;closeMenu()}renderInit();queueVis()}
 function renderTok(t){const m=S.maps[S.mid];if(!m)return;let e=S.els[t.id];
   if(!e){e=S.els[t.id]=document.createElement('div');e.dataset.id=t.id;
-    e.innerHTML='<img class="im" alt=""><div class="hp"><i></i></div><b class="nm"></b><span class="ac"></span><span class="st"></span>';$('toks').append(e)}
+    e.innerHTML='<img class="im" alt=""><div class="hp"><i></i></div><b class="nm"></b><span class="ac"></span><span class="st"></span><i class="au"></i><i class="au"></i><i class="au"></i>';$('toks').append(e)}
   const px=(t.sz||1)*m.grid,seeHp=dm()||t.own===S.uid||t.own==='all'||t.showHp,im=e.children[0];
   e.className=`tok ${t.layer||'token'}${sel===t.id?' sel':''}${S.meta.turn===t.id?' turn':''}`;
   Object.assign(e.style,{left:t.x+'px',top:t.y+'px',width:px+'px',height:px+'px'});
@@ -309,7 +311,10 @@ function renderTok(t){const m=S.maps[S.mid];if(!m)return;let e=S.els[t.id];
   im.style.transform=`rotate(${t.rot||0}deg)`;
   const hp=e.children[1];hp.hidden=!(seeHp&&t.mhp>0);hp.firstChild.style.width=Math.max(0,Math.min(100,(t.hp||0)/(t.mhp||1)*100))+'%';
   e.children[2].textContent=t.n||'';e.children[3].textContent=t.ac||'';
-  e.children[4].textContent=Object.keys(t.st||{}).filter(k=>t.st[k]).map(k=>ST[k]).join('');queueVis()}
+  e.children[4].textContent=Object.keys(t.st||{}).filter(k=>t.st[k]).map(k=>ST[k]).join('');
+  for(let i=0;i<3;i++){const a=e.children[5+i],R=(+t['a'+i+'r']||0)/(m.unit||5)*m.grid,sh=R>0&&(dm()||t['a'+i+'v']);a.hidden=!sh;
+    if(sh){const c=t['a'+i+'c']||'#ef4444';Object.assign(a.style,{width:2*R+'px',height:2*R+'px',left:(px/2-R)+'px',top:(px/2-R)+'px',background:c+'33',borderColor:c})}}
+  queueVis()}
 function select(id){const o=sel;sel=id;[o,id].forEach(i=>S.toks[i]&&renderTok(S.toks[i]));if(!id)closeMenu()}
 function write(t,prev){const u={};if(prev&&(prev==='gm')!==(t.layer==='gm'))u[path({...t,layer:prev})]=null;u[path(t)]=JSON.parse(JSON.stringify(t));G().update(u)}
 function edit(k,v){const t=S.toks[sel];if(!t||!can(t))return;
@@ -327,11 +332,15 @@ function buildMenu(){FLD.forEach(([k,l,ty,step,dm])=>{const lb=document.createEl
   i.oninput=()=>edit(k,ty==='number'?(parseFloat(i.value)||0):i.value);lb.append(i);$('mf').append(lb)});
   Object.entries(ST).forEach(([k,ic])=>{const s=document.createElement('span');s.textContent=ic;s.dataset.k=k;s.onclick=()=>{const t=S.toks[sel];if(!t||!can(t))return;
     t.st={...(t.st||{}),[k]:!(t.st||{})[k]};renderTok(t);fillMenu();G().child(path(t)+'/st/'+k).set(t.st[k]||null)};$('stg').append(s)});
+  for(let i=0;i<3;i++){const row=document.createElement('div');row.className='ar dm';
+    row.innerHTML='<input type="number" min="0" step="any" placeholder="Аура '+(i+1)+' (ед.)"><input type="color" value="#ef4444"><label class="chk"><input type="checkbox"> видят</label>';
+    const [r,c,v]=row.querySelectorAll('input');r.oninput=()=>edit('a'+i+'r',parseFloat(r.value)||0);c.oninput=()=>edit('a'+i+'c',c.value);v.onchange=()=>edit('a'+i+'v',v.checked);$('mf').append(row)}
   $('f-layer').onchange=e=>edit('layer',e.target.value);
   $('f-own').onchange=e=>edit('own',e.target.value);
   $('f-showHp').onchange=e=>edit('showHp',e.target.checked)}
 function fillMenu(){const t=S.toks[sel];if(!t)return;
   FLD.forEach(([k])=>{const i=$('f-'+k);if(document.activeElement!==i)i.value=t[k]??''});
+  document.querySelectorAll('#mf .ar').forEach((row,i)=>{const [r,c,v]=row.querySelectorAll('input');if(document.activeElement!==r)r.value=t['a'+i+'r']||'';c.value=t['a'+i+'c']||'#ef4444';v.checked=!!t['a'+i+'v']});
   $('f-layer').value=t.layer||'token';$('f-showHp').checked=!!t.showHp;
   const o=$('f-own');o.textContent='';
   [['dm','Только Мастер'],['all','Все игроки'],...Object.entries(S.players).filter(([u])=>u!==S.meta.owner).map(([u,n])=>[u,'Игрок: '+n])]
@@ -406,6 +415,7 @@ vp.addEventListener('pointerdown',e=>{if(!S.mid)return;vp.setPointerCapture(e.po
   else if(S.tool==='ruler'){S.ruling=true;drag={k:'ruler',a:{x:sp(e,m.x),y:sp(e,m.y)}}}
   else if(S.tool==='fog'&&dm())drag={k:'fog',a:m}
   else if(t&&can(t)){select(t.id);drag={k:'tok',t,ox:m.x-t.x,oy:m.y-t.y,moved:0,sx:e.clientX,sy:e.clientY}}
+  else if(S.tool==='select'&&dm()&&doorAt(m)>=0){toggleDoor(doorAt(m));drag=null}
   else{select(null);drag=pan}});
 vp.addEventListener('pointermove',e=>{if(P.has(e.pointerId))P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!drag||!S.mid)return;const m=toMap(e);
   if(drag.k==='pan'){S.cam.x=drag.cx+e.clientX-drag.sx;S.cam.y=drag.cy+e.clientY-drag.sy;apply()}
@@ -434,15 +444,20 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 
 /* ===== ИНСТРУМЕНТЫ ===== */
 const wp=(e,m)=>($('wsnap').checked||e.shiftKey)?{x:snap(m.x),y:snap(m.y)}:{x:m.x,y:m.y};
+const doorAt=m=>{const M=S.maps[S.mid];return M?(M.doors||[]).findIndex(q=>segDist(m.x,m.y,q)<14/S.cam.z):-1};
+function toggleDoor(i){const M=S.maps[S.mid],a=(M.doors||[]).map(q=>[...q]);if(!a[i])return;a[i][4]=a[i][4]?0:1;wallSave('doors',a)}
+function drawDoors(x,doors){doors.forEach(q=>{x.save();x.lineCap='round';x.strokeStyle=q[4]?'#22c55e':'#f97316';x.lineWidth=q[4]?4:8;if(q[4])x.setLineDash([10,10]);x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[2],q[3]);x.stroke();x.restore()})}
 function wallSave(k,a){S.maps[S.mid][k]=a;queueVis();R(`maps/${S.mid}/${k}`).set(a.length?a:null)}
 function wallUndo(){const M=S.maps[S.mid],k=S.lastW||'walls',a=M[k]||[];if(a.length)wallSave(k,a.slice(0,-1))}
 function segDist(px,py,s){const dx=s[2]-s[0],dy=s[3]-s[1],l=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/l));return Math.hypot(px-s[0]-t*dx,py-s[1]-t*dy)}
-function wallPrev(d){if(!d.b)return;clearRuler();const x=$('rul').getContext('2d'),a=d.a,b=d.b;x.lineWidth=4/S.cam.z;x.strokeStyle=d.mode==='m'?'#a855f7':'#facc15';x.fillStyle=d.mode==='m'?'#a855f755':'#00000066';
-  if(d.mode==='w'){x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}else if(d.mode!=='x'){x.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);x.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y)}}
+function wallPrev(d){if(!d.b)return;clearRuler();const x=$('rul').getContext('2d'),a=d.a,b=d.b;x.lineWidth=4/S.cam.z;x.strokeStyle=d.mode==='m'?'#a855f7':d.mode==='o'?'#f97316':'#facc15';x.fillStyle=d.mode==='m'?'#a855f755':'#00000066';
+  if(d.mode==='w'||d.mode==='o'){x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}else if(d.mode!=='x'){x.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);x.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y)}}
 function wallEnd(d,m){const M=S.maps[S.mid],a=d.a,b=d.b||a,z=S.cam.z;
   if(d.mode==='x'){const w=M.walls||[],dk=M.dark||[],i=w.findIndex(q=>segDist(m.x,m.y,q)<12/z);
     if(i>=0)return wallSave('walls',w.filter((_,j)=>j!==i));
+    const dr=M.doors||[],di=dr.findIndex(q=>segDist(m.x,m.y,q)<12/z);if(di>=0)return wallSave('doors',dr.filter((_,j)=>j!==di));
     for(let j=dk.length-1;j>=0;j--){const r=dk[j];if(m.x>=r.x&&m.x<=r.x+r.w&&m.y>=r.y&&m.y<=r.y+r.h)return wallSave('dark',dk.filter((_,q)=>q!==j))}return}
+  if(d.mode==='o'){if(Math.hypot(b.x-a.x,b.y-a.y)<8)return;S.lastW='doors';return wallSave('doors',[...(M.doors||[]),[a.x,a.y,b.x,b.y,0]])}
   if(d.mode==='w'){if(Math.hypot(b.x-a.x,b.y-a.y)<8)return;S.lastW='walls';wallSave('walls',[...(M.walls||[]),[a.x,a.y,b.x,b.y]])}
   else{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);if(w<8||h<8)return;S.lastW='dark';wallSave('dark',[...(M.dark||[]),{t:d.mode,x,y,w,h}])}}
 function sizeVis(){const m=S.maps[S.mid],c=$('vis');if(!m)return;const w=Math.round(m.w/2),h=Math.round(m.h/2);if(c.width!==w||c.height!==h){c.width=w;c.height=h}queueVis()}
@@ -451,13 +466,13 @@ function visPoly(px,py,segs){const an=[];for(const s of segs)for(const i of [0,2
   an.sort((a,b)=>a-b);return an.map(a=>{const dx=Math.cos(a),dy=Math.sin(a);let best=1e9;
     for(const s of segs){const sx=s[2]-s[0],sy=s[3]-s[1],den=dx*sy-dy*sx;if(!den)continue;const t=((s[0]-px)*sy-(s[1]-py)*sx)/den,u=((s[0]-px)*dy-(s[1]-py)*dx)/den;if(t>0&&u>=0&&u<=1&&t<best)best=t}
     return[px+dx*best,py+dy*best]})}
-function drawVis(){S.vq=0;const m=S.maps[S.mid],c=$('vis');if(!m||!c.width)return;const k=c.width/m.w,x=c.getContext('2d'),walls=m.walls||[],dark=m.dark||[];
+function drawVis(){S.vq=0;const m=S.maps[S.mid],c=$('vis');if(!m||!c.width)return;const k=c.width/m.w,x=c.getContext('2d'),walls=m.walls||[],dark=m.dark||[],doors=m.doors||[];
   x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.setTransform(k,0,0,k,0,0);
   if(dm()){dark.forEach(r=>{x.fillStyle=r.t==='m'?'#7e22ce70':'#00000070';x.fillRect(r.x,r.y,r.w,r.h)});
-    x.strokeStyle='#facc15';x.lineWidth=5;walls.forEach(q=>{x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[2],q[3]);x.stroke()});return}
-  if(!walls.length&&!dark.length)return;
+    x.strokeStyle='#facc15';x.lineWidth=5;walls.forEach(q=>{x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[2],q[3]);x.stroke()});drawDoors(x,doors);return}
+  if(!walls.length&&!dark.length&&!doors.length)return;
   const mk=document.createElement('canvas'),tc=document.createElement('canvas');mk.width=tc.width=c.width;mk.height=tc.height=c.height;
-  const my=mk.getContext('2d'),ty=tc.getContext('2d'),segs=[...walls,[0,0,m.w,0],[m.w,0,m.w,m.h],[m.w,m.h,0,m.h],[0,m.h,0,0]];
+  const my=mk.getContext('2d'),ty=tc.getContext('2d'),segs=[...walls,...doors.filter(q=>!q[4]),[0,0,m.w,0],[m.w,0,m.w,m.h],[m.w,m.h,0,m.h],[0,m.h,0,0]];
   const src=Object.values(S.toks).filter(t=>t.layer==='token'&&(S.asPlayer?t.own!=='dm':(t.own==='all'||t.own===S.uid)));
   for(const t of src){const px=(t.sz||1)*m.grid,cx=t.x+px/2,cy=t.y+px/2,r=(t.dv||0)/(m.unit||5)*m.grid,P=visPoly(cx,cy,segs);
     ty.setTransform(1,0,0,1,0,0);ty.clearRect(0,0,tc.width,tc.height);ty.setTransform(k,0,0,k,0,0);ty.save();ty.beginPath();P.forEach((p,i)=>i?ty.lineTo(p[0],p[1]):ty.moveTo(p[0],p[1]));ty.closePath();ty.clip();
@@ -466,7 +481,7 @@ function drawVis(){S.vq=0;const m=S.maps[S.mid],c=$('vis');if(!m||!c.width)retur
     ty.globalCompositeOperation='destination-out';dark.filter(q=>q.t==='m').forEach(q=>ty.fillRect(q.x,q.y,q.w,q.h));
     ty.globalCompositeOperation='source-over';ty.beginPath();ty.arc(cx,cy,px*.6,0,7);ty.fill();ty.restore();
     my.setTransform(1,0,0,1,0,0);my.drawImage(tc,0,0)}
-  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-out';x.drawImage(mk,0,0);x.globalCompositeOperation='source-over'}
+  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-out';x.drawImage(mk,0,0);x.globalCompositeOperation='destination-over';x.setTransform(k,0,0,k,0,0);drawDoors(x,doors);x.globalCompositeOperation='source-over'}
 const bgOf=m=>m.bg||{x:0,y:0,w:m.w,h:m.h};
 function applyBg(){const m=S.maps[S.mid];if(!m)return;const b=bgOf(m);Object.assign($('img').style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'});placeBgh()}
 function placeBgh(){const m=S.maps[S.mid],h=$('bgh');if(!m||h.hidden)return;const b=bgOf(m),z=18/S.cam.z;Object.assign(h.style,{width:z+'px',height:z+'px',left:b.x+b.w-z/2+'px',top:b.y+b.h-z/2+'px'})}
