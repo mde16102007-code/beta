@@ -481,7 +481,7 @@ function drawVis(){S.vq=0;const m=S.maps[S.mid],c=$('vis');if(!m||!c.width)retur
     ty.globalCompositeOperation='destination-out';dark.filter(q=>q.t==='m').forEach(q=>ty.fillRect(q.x,q.y,q.w,q.h));
     ty.globalCompositeOperation='source-over';ty.beginPath();ty.arc(cx,cy,px*.6,0,7);ty.fill();ty.restore();
     my.setTransform(1,0,0,1,0,0);my.drawImage(tc,0,0)}
-  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-out';x.drawImage(mk,0,0);x.globalCompositeOperation='destination-over';x.setTransform(k,0,0,k,0,0);drawDoors(x,doors);x.globalCompositeOperation='source-over'}
+  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-out';x.drawImage(mk,0,0);x.globalCompositeOperation='source-over'}
 const bgOf=m=>m.bg||{x:0,y:0,w:m.w,h:m.h};
 function applyBg(){const m=S.maps[S.mid];if(!m)return;const b=bgOf(m);Object.assign($('img').style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'});placeBgh()}
 function placeBgh(){const m=S.maps[S.mid],h=$('bgh');if(!m||h.hidden)return;const b=bgOf(m),z=18/S.cam.z;Object.assign(h.style,{width:z+'px',height:z+'px',left:b.x+b.w-z/2+'px',top:b.y+b.h-z/2+'px'})}
