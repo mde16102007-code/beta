@@ -87,6 +87,7 @@ body:not(.dm) .tok.gm{display:none}
 #bgh{position:absolute;z-index:7;background:var(--b);border:2px solid #fff;border-radius:3px;cursor:nwse-resize;touch-action:none}
 #vw.on{background:var(--b);color:#000}
 .lx{float:right;padding:0 6px;font-size:11px;background:none;border:0;color:#a1a1aa}.lx:hover{color:#ef4444;background:none}
+#vis{z-index:4}
 </style>
 </head>
 <body oncontextmenu="return false">
@@ -108,7 +109,7 @@ body:not(.dm) .tok.gm{display:none}
 </div>
 
 <div id="app" hidden>
-  <div id="vp"><div id="world"><div id="map" class="grid"><img id="img" alt=""><canvas id="fog"></canvas><canvas id="rul"></canvas><div id="toks"></div></div><div id="bgh" hidden></div></div></div>
+  <div id="vp"><div id="world"><div id="map" class="grid"><img id="img" alt=""><canvas id="fog"></canvas><canvas id="vis"></canvas><canvas id="rul"></canvas><div id="toks"></div></div><div id="bgh" hidden></div></div></div>
   <button id="tg" onclick="document.body.classList.toggle('nopanel')" aria-label="Панели">☰</button>
 
   <nav id="L">
@@ -117,6 +118,7 @@ body:not(.dm) .tok.gm{display:none}
     <button id="t-ruler" onclick="tool('ruler')" title="Линейка и области">📏</button>
     <button id="t-fog" class="dm" onclick="tool('fog')" title="Туман войны">🌫</button>
     <button id="t-bg" class="dm" onclick="tool('bg')" title="Двигать и растягивать фон">🖼</button>
+    <button id="t-wall" class="dm" onclick="tool('wall')" title="Стены и тьма">🧱</button>
     <button onclick="$('map').classList.toggle('grid')" title="Сетка">▦</button>
     <button class="dm" onclick="$('mp').hidden=!$('mp').hidden" title="Карты и размер поля">🗺</button>
     <button id="vw" onclick="asPlayer()" title="Посмотреть как игрок" hidden>👁</button>
@@ -137,6 +139,7 @@ body:not(.dm) .tok.gm{display:none}
   <div id="ob" hidden>
     <span id="o-ruler" hidden><select id="rshape"><option value="line">Линия</option><option value="sphere">Сфера</option><option value="cone">Конус</option></select><input id="rcol" type="color" value="#bfa15f" aria-label="Цвет"><input id="rangle" type="number" value="60" style="width:60px" title="Угол конуса °"><label class="chk"><input type="checkbox" id="rsnap"> к сетке</label></span>
     <span id="o-fog" hidden><select id="fogact"><option value="f">Накрыть</option><option value="c">Открыть</option></select><button onclick="fogOp('undo')">↶</button><button onclick="fogOp('fill')">Закрыть всё</button><button onclick="fogOp('clear')">Открыть всё</button></span>
+    <span id="o-wall" hidden><select id="wmode"><option value="w">Стена</option><option value="d">Тьма</option><option value="m">Магическая тьма</option><option value="x">Стереть</option></select><button onclick="wallUndo()">↶</button><small>Стена — тяните линию, тьма — прямоугольник. Alt — без привязки к сетке.</small></span>
     <span id="o-bg" hidden>Тяните фон мышью, за синий уголок — размер (Alt — без сохранения пропорций) <button onclick="bgFit()">Растянуть на поле</button></span>
   </div>
   <aside id="R">
@@ -175,7 +178,7 @@ const S={cam:{x:0,y:0,z:.5},maps:{},assets:{},toks:{},els:{},players:{},off:[],t
 let sel=null,drag=null;const D={},P=new Map();
 const G=()=>db.ref('games/'+S.gid),R=p=>db.ref(`games/${S.gid}/${p}`);
 const ST={dead:'💀',poison:'🤢',stun:'💫',fire:'🔥',ice:'❄️',shock:'⚡',shield:'🛡️',invis:'👁️',sleep:'💤'};
-const FLD=[['n','Имя','text'],['hp','HP','number'],['mhp','Макс. HP','number'],['ac','КЗ','text'],['ini','Инициатива','number'],['sz','Размер (клеток)','number',.5,1],['rot','Поворот °','number',15]];
+const FLD=[['n','Имя','text'],['hp','HP','number'],['mhp','Макс. HP','number'],['ac','КЗ','text'],['ini','Инициатива','number'],['sz','Размер (клеток)','number',.5,1],['rot','Поворот °','number',15],['dv','Тёмное зрение (ед. карты)','number',5,1]];
 const dm=()=>S.isDM&&!S.asPlayer,can=t=>dm()||t.own==='all'||t.own===S.uid;
 const path=t=>`${t.layer==='gm'?'gm':'tokens'}/${S.mid}/${t.id}`;
 const nick=()=>($('nick').value.trim()||'Игрок').slice(0,24);
@@ -245,7 +248,7 @@ function openMap(mid){
 function applyMap(){const m=S.maps[S.mid];if(!m)return;
   const mp=$('map');mp.style.width=m.w+'px';mp.style.height=m.h+'px';mp.style.setProperty('--gs',m.grid+'px');
   for(const c of [$('fog'),$('rul')]){if(c.width!==m.w)c.width=m.w;if(c.height!==m.h)c.height=m.h}
-  refreshImgs();drawFog();applyBg();if(document.activeElement!==$('bw'))$('bw').value=Math.round(m.w/m.grid);if(document.activeElement!==$('bh'))$('bh').value=Math.round(m.h/m.grid);if(document.activeElement!==$('gpx'))$('gpx').value=m.grid;if(document.activeElement!==$('gu'))$('gu').value=m.unit||5;$('gun').value=m.un||'ft';
+  refreshImgs();drawFog();sizeVis();applyBg();if(document.activeElement!==$('bw'))$('bw').value=Math.round(m.w/m.grid);if(document.activeElement!==$('bh'))$('bh').value=Math.round(m.h/m.grid);if(document.activeElement!==$('gpx'))$('gpx').value=m.grid;if(document.activeElement!==$('gu'))$('gu').value=m.unit||5;$('gun').value=m.un||'ft';
   $('mapname').textContent=m.name;Object.values(S.toks).forEach(renderTok)}
 function need(id){if(!id||S.assets[id])return;S.pend=S.pend||{};if(S.pend[id])return;S.pend[id]=1;
   R('assets/'+id).once('value').then(sn=>{if(sn.exists()){S.assets[id]=sn.val();refreshImgs();Object.values(S.toks).filter(t=>t.img===id).forEach(renderTok)}}).catch(()=>{delete S.pend[id]})}
@@ -294,7 +297,7 @@ $('tokfile').onchange=async e=>{const fs=[...e.target.files].slice(0,20);e.targe
 function upTok(t){if(!t)return;if(drag&&drag.k==='tok'&&drag.moved&&drag.t.id===t.id)return;
   S.toks[t.id]=t;renderTok(t);if(sel===t.id&&!$('menu').hidden&&!$('menu').contains(document.activeElement))fillMenu();renderInit()}
 function rmTok(id,b){const t=S.toks[id];if(t&&(t.layer==='gm')!==(b==='gm'))return;
-  delete S.toks[id];if(S.els[id]){S.els[id].remove();delete S.els[id]}if(sel===id){sel=null;closeMenu()}renderInit()}
+  delete S.toks[id];if(S.els[id]){S.els[id].remove();delete S.els[id]}if(sel===id){sel=null;closeMenu()}renderInit();queueVis()}
 function renderTok(t){const m=S.maps[S.mid];if(!m)return;let e=S.els[t.id];
   if(!e){e=S.els[t.id]=document.createElement('div');e.dataset.id=t.id;
     e.innerHTML='<img class="im" alt=""><div class="hp"><i></i></div><b class="nm"></b><span class="ac"></span><span class="st"></span>';$('toks').append(e)}
@@ -305,7 +308,7 @@ function renderTok(t){const m=S.maps[S.mid];if(!m)return;let e=S.els[t.id];
   im.style.transform=`rotate(${t.rot||0}deg)`;
   const hp=e.children[1];hp.hidden=!(seeHp&&t.mhp>0);hp.firstChild.style.width=Math.max(0,Math.min(100,(t.hp||0)/(t.mhp||1)*100))+'%';
   e.children[2].textContent=t.n||'';e.children[3].textContent=t.ac||'';
-  e.children[4].textContent=Object.keys(t.st||{}).filter(k=>t.st[k]).map(k=>ST[k]).join('')}
+  e.children[4].textContent=Object.keys(t.st||{}).filter(k=>t.st[k]).map(k=>ST[k]).join('');queueVis()}
 function select(id){const o=sel;sel=id;[o,id].forEach(i=>S.toks[i]&&renderTok(S.toks[i]));if(!id)closeMenu()}
 function write(t,prev){const u={};if(prev&&(prev==='gm')!==(t.layer==='gm'))u[path({...t,layer:prev})]=null;u[path(t)]=JSON.parse(JSON.stringify(t));G().update(u)}
 function edit(k,v){const t=S.toks[sel];if(!t||!can(t))return;
@@ -397,6 +400,7 @@ vp.addEventListener('pointerdown',e=>{if(!S.mid)return;vp.setPointerCapture(e.po
   const te=e.target.closest('.tok'),t=te&&S.toks[te.dataset.id],m=toMap(e),pan={k:'pan',sx:e.clientX,sy:e.clientY,cx:S.cam.x,cy:S.cam.y};
   closeMenu();
   if(e.button===1||e.button===2)drag=pan;
+  else if(S.tool==='wall'&&dm()){drag={k:'wall',mode:$('wmode').value,a:wp(e,m)}}
   else if(S.tool==='bg'&&dm()){drag={k:e.target.id==='bgh'?'bgs':'bgm',b:{...bgOf(S.maps[S.mid])},ax:m.x,ay:m.y}}
   else if(S.tool==='ruler'){S.ruling=true;drag={k:'ruler',a:{x:sp(e,m.x),y:sp(e,m.y)}}}
   else if(S.tool==='fog'&&dm())drag={k:'fog',a:m}
@@ -408,6 +412,7 @@ vp.addEventListener('pointermove',e=>{if(P.has(e.pointerId))P.set(e.pointerId,{x
   else if(drag.k==='tok'){if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=1;
     const t=drag.t;t.x=m.x-drag.ox;t.y=m.y-drag.oy;renderTok(t);
     const n=Date.now();if(n-(drag.ts||0)>80){drag.ts=n;G().child(path(t)).update({x:t.x,y:t.y})}}
+  else if(drag.k==='wall'){drag.b=wp(e,m);wallPrev(drag)}
   else if(drag.k==='bgm'){const b={...drag.b,x:drag.b.x+m.x-drag.ax,y:drag.b.y+m.y-drag.ay};S.maps[S.mid].bg=b;applyBg();drag.nb=b}
   else if(drag.k==='bgs'){const k=drag.b.w/drag.b.h,w=Math.max(100,drag.b.w+m.x-drag.ax),b={...drag.b,w,h:e.altKey?Math.max(100,drag.b.h+m.y-drag.ay):w/k};S.maps[S.mid].bg=b;applyBg();drag.nb=b}
   else if(drag.k==='ruler'){drag.b={x:sp(e,m.x),y:sp(e,m.y)};const r=curRuler(drag);drawRuler(r);
@@ -417,6 +422,7 @@ vp.addEventListener('pointermove',e=>{if(P.has(e.pointerId))P.set(e.pointerId,{x
 const endDrag=e=>{P.delete(e.pointerId);if(!drag)return;if(drag.k==='pinch'){if(P.size<2)drag=null;return}
   const d=drag,m=toMap(e);drag=null;
   if(d.k==='tok'){const t=d.t;if(d.moved){if(!e.altKey){t.x=snap(t.x);t.y=snap(t.y)}renderTok(t);G().child(path(t)).update({x:t.x,y:t.y})}else openMenu()}
+  else if(d.k==='wall'){clearRuler();redrawRulers();wallEnd(d,m)}
   else if(d.k==='bgm'||d.k==='bgs'){if(d.nb)saveBg(d.nb)}
   else if(d.k==='ruler'){S.ruling=false;S.myRuler=null;redrawRulers();R('ruler/'+S.uid).remove()}
   else if(d.k==='fog'){clearRuler();const x=Math.min(d.a.x,m.x),y=Math.min(d.a.y,m.y),w=Math.abs(m.x-d.a.x),h=Math.abs(m.y-d.a.y);
@@ -426,14 +432,48 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
   if(e.key==='Delete')killTok();if(e.key==='Escape'){select(null);tool('select')}});
 
 /* ===== ИНСТРУМЕНТЫ ===== */
+const wp=(e,m)=>e.altKey?{x:Math.round(m.x),y:Math.round(m.y)}:{x:snap(m.x),y:snap(m.y)};
+function wallSave(k,a){S.maps[S.mid][k]=a;queueVis();R(`maps/${S.mid}/${k}`).set(a.length?a:null)}
+function wallUndo(){const M=S.maps[S.mid],k=S.lastW||'walls',a=M[k]||[];if(a.length)wallSave(k,a.slice(0,-1))}
+function segDist(px,py,s){const dx=s[2]-s[0],dy=s[3]-s[1],l=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/l));return Math.hypot(px-s[0]-t*dx,py-s[1]-t*dy)}
+function wallPrev(d){if(!d.b)return;clearRuler();const x=$('rul').getContext('2d'),a=d.a,b=d.b;x.lineWidth=4/S.cam.z;x.strokeStyle=d.mode==='m'?'#a855f7':'#facc15';x.fillStyle=d.mode==='m'?'#a855f755':'#00000066';
+  if(d.mode==='w'){x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}else if(d.mode!=='x'){x.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);x.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y)}}
+function wallEnd(d,m){const M=S.maps[S.mid],a=d.a,b=d.b||a,z=S.cam.z;
+  if(d.mode==='x'){const w=M.walls||[],dk=M.dark||[],i=w.findIndex(q=>segDist(m.x,m.y,q)<12/z);
+    if(i>=0)return wallSave('walls',w.filter((_,j)=>j!==i));
+    for(let j=dk.length-1;j>=0;j--){const r=dk[j];if(m.x>=r.x&&m.x<=r.x+r.w&&m.y>=r.y&&m.y<=r.y+r.h)return wallSave('dark',dk.filter((_,q)=>q!==j))}return}
+  if(d.mode==='w'){if(Math.hypot(b.x-a.x,b.y-a.y)<8)return;S.lastW='walls';wallSave('walls',[...(M.walls||[]),[a.x,a.y,b.x,b.y]])}
+  else{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);if(w<8||h<8)return;S.lastW='dark';wallSave('dark',[...(M.dark||[]),{t:d.mode,x,y,w,h}])}}
+function sizeVis(){const m=S.maps[S.mid],c=$('vis');if(!m)return;const w=Math.round(m.w/2),h=Math.round(m.h/2);if(c.width!==w||c.height!==h){c.width=w;c.height=h}queueVis()}
+function queueVis(){if(S.vq)return;S.vq=1;requestAnimationFrame(drawVis)}
+function visPoly(px,py,segs){const an=[];for(const s of segs)for(const i of [0,2]){const a=Math.atan2(s[i+1]-py,s[i]-px);an.push(a-1e-4,a,a+1e-4)}
+  an.sort((a,b)=>a-b);return an.map(a=>{const dx=Math.cos(a),dy=Math.sin(a);let best=1e9;
+    for(const s of segs){const sx=s[2]-s[0],sy=s[3]-s[1],den=dx*sy-dy*sx;if(!den)continue;const t=((s[0]-px)*sy-(s[1]-py)*sx)/den,u=((s[0]-px)*dy-(s[1]-py)*dx)/den;if(t>0&&u>=0&&u<=1&&t<best)best=t}
+    return[px+dx*best,py+dy*best]})}
+function drawVis(){S.vq=0;const m=S.maps[S.mid],c=$('vis');if(!m||!c.width)return;const k=c.width/m.w,x=c.getContext('2d'),walls=m.walls||[],dark=m.dark||[];
+  x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.setTransform(k,0,0,k,0,0);
+  if(dm()){dark.forEach(r=>{x.fillStyle=r.t==='m'?'#7e22ce70':'#00000070';x.fillRect(r.x,r.y,r.w,r.h)});
+    x.strokeStyle='#facc15';x.lineWidth=5;walls.forEach(q=>{x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[2],q[3]);x.stroke()});return}
+  if(!walls.length&&!dark.length)return;
+  const mk=document.createElement('canvas'),tc=document.createElement('canvas');mk.width=tc.width=c.width;mk.height=tc.height=c.height;
+  const my=mk.getContext('2d'),ty=tc.getContext('2d'),segs=[...walls,[0,0,m.w,0],[m.w,0,m.w,m.h],[m.w,m.h,0,m.h],[0,m.h,0,0]];
+  const src=Object.values(S.toks).filter(t=>t.layer==='token'&&(S.asPlayer?t.own!=='dm':(t.own==='all'||t.own===S.uid)));
+  for(const t of src){const px=(t.sz||1)*m.grid,cx=t.x+px/2,cy=t.y+px/2,r=(t.dv||0)/(m.unit||5)*m.grid,P=visPoly(cx,cy,segs);
+    ty.setTransform(1,0,0,1,0,0);ty.clearRect(0,0,tc.width,tc.height);ty.setTransform(k,0,0,k,0,0);ty.save();ty.beginPath();P.forEach((p,i)=>i?ty.lineTo(p[0],p[1]):ty.moveTo(p[0],p[1]));ty.closePath();ty.clip();
+    ty.fillStyle='#fff';ty.fillRect(0,0,m.w,m.h);ty.globalCompositeOperation='destination-out';dark.forEach(q=>ty.fillRect(q.x,q.y,q.w,q.h));
+    ty.globalCompositeOperation='source-over';if(r>0){ty.beginPath();ty.arc(cx,cy,r,0,7);ty.fill()}
+    ty.globalCompositeOperation='destination-out';dark.filter(q=>q.t==='m').forEach(q=>ty.fillRect(q.x,q.y,q.w,q.h));
+    ty.globalCompositeOperation='source-over';ty.beginPath();ty.arc(cx,cy,px*.6,0,7);ty.fill();ty.restore();
+    my.setTransform(1,0,0,1,0,0);my.drawImage(tc,0,0)}
+  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-out';x.drawImage(mk,0,0);x.globalCompositeOperation='source-over'}
 const bgOf=m=>m.bg||{x:0,y:0,w:m.w,h:m.h};
 function applyBg(){const m=S.maps[S.mid];if(!m)return;const b=bgOf(m);Object.assign($('img').style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'});placeBgh()}
 function placeBgh(){const m=S.maps[S.mid],h=$('bgh');if(!m||h.hidden)return;const b=bgOf(m),z=18/S.cam.z;Object.assign(h.style,{width:z+'px',height:z+'px',left:b.x+b.w-z/2+'px',top:b.y+b.h-z/2+'px'})}
 function saveBg(b){S.maps[S.mid].bg=b;applyBg();R(`maps/${S.mid}/bg`).set(b)}
 function bgFit(){const m=S.maps[S.mid];if(m)saveBg({x:0,y:0,w:m.w,h:m.h})}
 function asPlayer(){S.asPlayer=!S.asPlayer;document.body.classList.toggle('dm',dm());$('vw').classList.toggle('on',!!S.asPlayer);S.tool='';tool('select');closeMenu();$('mp').hidden=true;Object.values(S.toks).forEach(renderTok);renderInit()}
-function tool(t){S.tool=S.tool===t?'select':t;['select','ruler','fog','bg'].forEach(k=>$('t-'+k).classList.toggle('on',S.tool===k));
-  vp.className=S.tool;['ruler','fog','bg'].forEach(k=>$('o-'+k).hidden=S.tool!==k);$('ob').hidden=S.tool==='select';$('bgh').hidden=S.tool!=='bg';placeBgh();S.myRuler=null;redrawRulers();R('ruler/'+S.uid).remove()}
+function tool(t){S.tool=S.tool===t?'select':t;['select','ruler','fog','bg','wall'].forEach(k=>$('t-'+k).classList.toggle('on',S.tool===k));
+  vp.className=S.tool;['ruler','fog','bg','wall'].forEach(k=>$('o-'+k).hidden=S.tool!==k);$('ob').hidden=S.tool==='select';$('bgh').hidden=S.tool!=='bg';placeBgh();S.myRuler=null;redrawRulers();R('ruler/'+S.uid).remove();queueVis()}
 function curRuler(d){return{p:[d.a.x,d.a.y,d.b.x,d.b.y],s:$('rshape').value,a:+$('rangle').value||60,c:$('rcol').value}}
 function clearRuler(){const c=$('rul');c.getContext('2d').clearRect(0,0,c.width,c.height)}
 function paintRuler(x,r){const m=S.maps[S.mid],[a,b,cx,cy]=r.p,z=S.cam.z;if(!m)return;x.save();x.strokeStyle=x.fillStyle=r.c;x.lineWidth=3/z;
