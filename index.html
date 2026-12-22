@@ -120,6 +120,7 @@ body:not(.dm) .tok.gm{display:none}
     <button id="t-bg" class="dm" onclick="tool('bg')" title="Двигать и растягивать фон">🖼</button>
     <button id="t-wall" class="dm" onclick="tool('wall')" title="Стены и тьма">🧱</button>
     <button onclick="$('map').classList.toggle('grid')" title="Сетка">▦</button>
+    <button id="t-snap" class="on" onclick="S.snapTok=!S.snapTok;this.classList.toggle('on',S.snapTok)" title="Привязка токенов к сетке">🧲</button>
     <button class="dm" onclick="$('mp').hidden=!$('mp').hidden" title="Карты и размер поля">🗺</button>
     <button id="vw" onclick="asPlayer()" title="Посмотреть как игрок" hidden>👁</button>
     <input type="file" id="mapfile" accept="image/*" hidden><input type="file" id="tokfile" accept="image/*" multiple hidden>
@@ -139,7 +140,7 @@ body:not(.dm) .tok.gm{display:none}
   <div id="ob" hidden>
     <span id="o-ruler" hidden><select id="rshape"><option value="line">Линия</option><option value="sphere">Сфера</option><option value="cone">Конус</option></select><input id="rcol" type="color" value="#bfa15f" aria-label="Цвет"><input id="rangle" type="number" value="60" style="width:60px" title="Угол конуса °"><label class="chk"><input type="checkbox" id="rsnap"> к сетке</label></span>
     <span id="o-fog" hidden><select id="fogact"><option value="f">Накрыть</option><option value="c">Открыть</option></select><button onclick="fogOp('undo')">↶</button><button onclick="fogOp('fill')">Закрыть всё</button><button onclick="fogOp('clear')">Открыть всё</button></span>
-    <span id="o-wall" hidden><select id="wmode"><option value="w">Стена</option><option value="d">Тьма</option><option value="m">Магическая тьма</option><option value="x">Стереть</option></select><button onclick="wallUndo()">↶</button><small>Стена — тяните линию, тьма — прямоугольник. Alt — без привязки к сетке.</small></span>
+    <span id="o-wall" hidden><select id="wmode"><option value="w">Стена</option><option value="d">Тьма</option><option value="m">Магическая тьма</option><option value="x">Стереть</option></select><button onclick="wallUndo()">↶</button><label class="chk"><input type="checkbox" id="wsnap"> к сетке</label><small>Стена — линия, тьма — прямоугольник. Shift — привязка на лету.</small></span>
     <span id="o-bg" hidden>Тяните фон мышью, за синий уголок — размер (Alt — без сохранения пропорций) <button onclick="bgFit()">Растянуть на поле</button></span>
   </div>
   <aside id="R">
@@ -174,7 +175,7 @@ body:not(.dm) .tok.gm{display:none}
 const CFG={apiKey:"AIzaSyCE434mAjYrQUhCLtGMK3GbHwuyf5pLQPY",authDomain:"stol-beta.firebaseapp.com",databaseURL:"https://stol-beta-default-rtdb.europe-west1.firebasedatabase.app",projectId:"stol-beta",appId:"1:426597944863:web:719472e2fb4acd27e70f2a"};
 firebase.initializeApp(CFG);
 let auth=firebase.auth(),db=firebase.database();const $=id=>document.getElementById(id);
-const S={cam:{x:0,y:0,z:.5},maps:{},assets:{},toks:{},els:{},players:{},off:[],tool:'select',games:{},meta:{},rt:0};
+const S={snapTok:true,cam:{x:0,y:0,z:.5},maps:{},assets:{},toks:{},els:{},players:{},off:[],tool:'select',games:{},meta:{},rt:0};
 let sel=null,drag=null;const D={},P=new Map();
 const G=()=>db.ref('games/'+S.gid),R=p=>db.ref(`games/${S.gid}/${p}`);
 const ST={dead:'💀',poison:'🤢',stun:'💫',fire:'🔥',ice:'❄️',shock:'⚡',shield:'🛡️',invis:'👁️',sleep:'💤'};
@@ -421,7 +422,7 @@ vp.addEventListener('pointermove',e=>{if(P.has(e.pointerId))P.set(e.pointerId,{x
     x.fillRect(a.x,a.y,m.x-a.x,m.y-a.y);x.strokeRect(a.x,a.y,m.x-a.x,m.y-a.y)}});
 const endDrag=e=>{P.delete(e.pointerId);if(!drag)return;if(drag.k==='pinch'){if(P.size<2)drag=null;return}
   const d=drag,m=toMap(e);drag=null;
-  if(d.k==='tok'){const t=d.t;if(d.moved){if(!e.altKey){t.x=snap(t.x);t.y=snap(t.y)}renderTok(t);G().child(path(t)).update({x:t.x,y:t.y})}else openMenu()}
+  if(d.k==='tok'){const t=d.t;if(d.moved){if((S.snapTok!==false)!==e.altKey){t.x=snap(t.x);t.y=snap(t.y)}renderTok(t);G().child(path(t)).update({x:t.x,y:t.y})}else openMenu()}
   else if(d.k==='wall'){clearRuler();redrawRulers();wallEnd(d,m)}
   else if(d.k==='bgm'||d.k==='bgs'){if(d.nb)saveBg(d.nb)}
   else if(d.k==='ruler'){S.ruling=false;S.myRuler=null;redrawRulers();R('ruler/'+S.uid).remove()}
@@ -432,7 +433,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
   if(e.key==='Delete')killTok();if(e.key==='Escape'){select(null);tool('select')}});
 
 /* ===== ИНСТРУМЕНТЫ ===== */
-const wp=(e,m)=>e.altKey?{x:Math.round(m.x),y:Math.round(m.y)}:{x:snap(m.x),y:snap(m.y)};
+const wp=(e,m)=>($('wsnap').checked||e.shiftKey)?{x:snap(m.x),y:snap(m.y)}:{x:m.x,y:m.y};
 function wallSave(k,a){S.maps[S.mid][k]=a;queueVis();R(`maps/${S.mid}/${k}`).set(a.length?a:null)}
 function wallUndo(){const M=S.maps[S.mid],k=S.lastW||'walls',a=M[k]||[];if(a.length)wallSave(k,a.slice(0,-1))}
 function segDist(px,py,s){const dx=s[2]-s[0],dy=s[3]-s[1],l=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/l));return Math.hypot(px-s[0]-t*dx,py-s[1]-t*dy)}
